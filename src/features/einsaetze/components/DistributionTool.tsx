@@ -37,9 +37,6 @@ export function DistributionTool({ operations }: DistributionToolProps) {
       <p className="count">
         <strong>{operations.length}</strong>{' '}
         Einsätze
-        {isWeekhour
-          ? ' (dichte Ansicht: 168 Wochenstunden, Werte im Tooltip)'
-          : ' (Wert je Balken: Anzahl und Anteil in %)'}
       </p>
       {operations.length === 0 ? (
         <p className="empty">Keine Einsätze gefunden.</p>
