@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { buildAlarmIndexModel, classifyAlarmIndex, computeAlarmIndexAt } from '../alarmIndex.ts'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { buildAlarmIndexModel, classifyAlarmIndex, computeAlarmIndexAt, computeAlarmIndexForSlot } from '../alarmIndex.ts'
 import { formatDateTime, fromInputDateTime, toInputDate, toInputTime } from '../format.ts'
 import type { Operation } from '../types.ts'
 
@@ -19,10 +19,13 @@ const alarmIndexHelpText =
   '1,3 bis < 2,0: erhöht\n' +
   '>= 2,0: deutlich erhöht'
 
-const HOUR_IN_MS = 60 * 60 * 1000
-const CHART_WIDTH = 1100
+const HOURS_PER_DAY = 24
+const HOURS_PER_WEEK = 7 * HOURS_PER_DAY
+const HOUR_WIDTH = 70
 const CHART_HEIGHT = 280
-const CHART_PADDING = { top: 22, right: 30, bottom: 46, left: 42 }
+const CHART_PADDING = { top: 22, right: 55, bottom: 46, left: 55 }
+const CHART_WIDTH = CHART_PADDING.left + (HOURS_PER_WEEK - 1) * HOUR_WIDTH + CHART_PADDING.right
+const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
 const SEGMENT_COLORS = {
   low: '#1d4ed8',
   normal: '#15803d',
@@ -54,21 +57,15 @@ function getBandAfterThreshold(threshold: number, direction: 'up' | 'down') {
   return getBandForValue(direction === 'up' ? threshold + epsilon : threshold - epsilon)
 }
 
-function buildTrendPoints(model: ReturnType<typeof buildAlarmIndexModel>, target: Date) {
-  return Array.from({ length: 11 }, (_, index) => {
-    const offsetHours = index - 5
-    const pointDate = new Date(target.getTime() + offsetHours * HOUR_IN_MS)
-    pointDate.setMinutes(0, 0, 0)
-    const value = computeAlarmIndexAt(model, pointDate)
+export function buildTrendPoints(model: ReturnType<typeof buildAlarmIndexModel>, target: Date) {
+  const selectedWeekday = (target.getDay() + 6) % 7
+  return Array.from({ length: HOURS_PER_WEEK }, (_, index) => {
+    const weekday = Math.floor(index / HOURS_PER_DAY)
+    const hour = index % HOURS_PER_DAY
+    const day = new Date(target.getFullYear(), target.getMonth(), target.getDate() - selectedWeekday + weekday, 12)
     return {
-      date: pointDate,
-      label: new Intl.DateTimeFormat('de-DE', {
-        day: '2-digit',
-        month: '2-digit',
-        hour: '2-digit',
-      }).format(pointDate),
-      value,
-      offsetHours,
+      label: `${WEEKDAYS[weekday]} ${String(hour).padStart(2, '0')}:00`,
+      value: computeAlarmIndexForSlot(model, day.getMonth(), weekday, hour),
     }
   })
 }
@@ -83,6 +80,7 @@ export function AlarmIndexTool({ operations }: AlarmIndexToolProps) {
   })
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
   const [hoveredPosition, setHoveredPosition] = useState<{ x: number; y: number } | null>(null)
+  const chartRef = useRef<HTMLDivElement>(null)
 
   const model = useMemo(() => buildAlarmIndexModel(operations), [operations])
 
@@ -90,6 +88,14 @@ export function AlarmIndexTool({ operations }: AlarmIndexToolProps) {
     () => fromInputDateTime(selection.date, selection.time) ?? new Date(),
     [selection],
   )
+
+  const selectedTrendIndex = ((selectedDateTime.getDay() + 6) % 7) * HOURS_PER_DAY + selectedDateTime.getHours()
+  useLayoutEffect(() => {
+    const chart = chartRef.current
+    if (chart) {
+      chart.scrollLeft = CHART_PADDING.left + selectedTrendIndex * HOUR_WIDTH - chart.clientWidth / 2
+    }
+  }, [selectedDateTime, selectedTrendIndex])
 
   const index = useMemo(() => computeAlarmIndexAt(model, selectedDateTime), [model, selectedDateTime])
   const classification = classifyAlarmIndex(index)
@@ -103,17 +109,16 @@ export function AlarmIndexTool({ operations }: AlarmIndexToolProps) {
     () => Math.max(2, ...trendPoints.map((point) => point.value)) + 0.5,
     [trendPoints],
   )
-  const selectedTrendIndex = trendPoints.findIndex((point) => point.offsetHours === 0)
   const hoveredPoint = hoveredIndex === null ? null : trendPoints[hoveredIndex]
   const thresholdValues = [0.7, 1.3, 2.0]
 
-  function handlePointHover(index: number, event: React.MouseEvent<SVGCircleElement>): void {
-    const svg = event.currentTarget.ownerSVGElement
-    if (!svg) return
+  function showPoint(index: number, clientX: number, clientY: number): void {
+    const chart = chartRef.current
+    if (!chart) return
 
-    const rect = svg.getBoundingClientRect()
-    const x = Math.min(Math.max(event.clientX - rect.left, 10), rect.width - 10)
-    const y = Math.min(Math.max(event.clientY - rect.top, 10), rect.height - 10)
+    const rect = chart.getBoundingClientRect()
+    const x = Math.min(Math.max(clientX - rect.left, 10), rect.width - 10)
+    const y = Math.min(Math.max(clientY - rect.top, 10), rect.height - 10)
 
     setHoveredIndex(index)
     setHoveredPosition({ x, y })
@@ -228,20 +233,27 @@ export function AlarmIndexTool({ operations }: AlarmIndexToolProps) {
         </button>
       </div>
       <p className={`alarm-description is-${classification.band}`}>{classification.text}</p>
-      <div className="alarm-trend" aria-label="Alarmindex-Verlauf in den letzten und nächsten fünf Stunden">
+      <div className="alarm-trend">
         {hoveredPoint && hoveredPosition ? (
           <div
             className="alarm-tooltip"
             style={{
               left: `${hoveredPosition.x}px`,
               top: `${hoveredPosition.y}px`,
+              transform: hoveredPosition.x > (chartRef.current?.clientWidth ?? 0) / 2
+                ? 'translate(calc(-100% - 12px), -12px)'
+                : 'translate(12px, -12px)',
             }}
           >
-            <strong>{hoveredPoint.date.toLocaleTimeString('de-DE', { hour: '2-digit' })} Uhr</strong>
+            <strong>{hoveredPoint.label} Uhr</strong>
             <span>{indexFormat.format(hoveredPoint.value)}</span>
           </div>
         ) : null}
-        <svg viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`} width="100%" height={CHART_HEIGHT}>
+        <div ref={chartRef} className="alarm-trend-viewport" role="region" aria-label="Alarmindex-Verlauf von Montag bis Sonntag" tabIndex={0} onScroll={() => {
+          setHoveredIndex(null)
+          setHoveredPosition(null)
+        }}>
+        <svg viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`} width={CHART_WIDTH} height={CHART_HEIGHT}>
           <line
             x1={CHART_PADDING.left}
             x2={CHART_WIDTH - CHART_PADDING.right}
@@ -315,60 +327,42 @@ export function AlarmIndexTool({ operations }: AlarmIndexToolProps) {
                   y2={CHART_HEIGHT - CHART_PADDING.bottom + 6}
                   className="alarm-trend-axis"
                 />
-                {(isSelected || isHovered) ? (
-                  <>
-                    <circle
-                      cx={x}
-                      cy={y}
-                      r={isHovered ? 10 : 8}
-                      className={`alarm-trend-point is-${classification.band}`}
-                    />
-                    <circle
-                      cx={x}
-                      cy={y}
-                      r={14}
-                      className="alarm-trend-hit"
-                      onMouseMove={(event) => handlePointHover(index, event)}
-                      onMouseEnter={(event) => handlePointHover(index, event)}
-                      onMouseLeave={() => {
-                        setHoveredIndex(null)
-                        setHoveredPosition(null)
-                      }}
-                    />
-                  </>
-                ) : (
-                  <>
-                    <circle
-                      cx={x}
-                      cy={y}
-                      r={4}
-                      className="alarm-trend-point-dim"
-                    />
-                    <circle
-                      cx={x}
-                      cy={y}
-                      r={14}
-                      className="alarm-trend-hit"
-                      onMouseMove={(event) => handlePointHover(index, event)}
-                      onMouseEnter={(event) => handlePointHover(index, event)}
-                      onMouseLeave={() => {
-                        setHoveredIndex(null)
-                        setHoveredPosition(null)
-                      }}
-                    />
-                  </>
-                )}
+                <circle
+                  cx={x}
+                  cy={y}
+                  r={isHovered ? 10 : isSelected ? 8 : 4}
+                  className={isSelected || isHovered ? `alarm-trend-point is-${getBandForValue(point.value)}` : 'alarm-trend-point-dim'}
+                />
+                <circle
+                  cx={x}
+                  cy={y}
+                  r={14}
+                  className="alarm-trend-hit"
+                  tabIndex={0}
+                  role="img"
+                  aria-label={`${point.label} Uhr: ${indexFormat.format(point.value)}`}
+                  onMouseMove={(event) => showPoint(index, event.clientX, event.clientY)}
+                  onMouseEnter={(event) => showPoint(index, event.clientX, event.clientY)}
+                  onFocus={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect()
+                    showPoint(index, rect.left + rect.width / 2, rect.top + rect.height / 2)
+                  }}
+                  onMouseLeave={() => {
+                    setHoveredIndex(null)
+                    setHoveredPosition(null)
+                  }}
+                  onBlur={() => {
+                    setHoveredIndex(null)
+                    setHoveredPosition(null)
+                  }}
+                />
               </g>
             )
           })}
           {trendPoints.map((point, index) => {
             const x = CHART_PADDING.left + ((CHART_WIDTH - CHART_PADDING.left - CHART_PADDING.right) * index) / (trendPoints.length - 1)
-            const isLabelPoint = index === 0 || index === 5 || index === 10
+            const isLabelPoint = index % 3 === 0 || index === trendPoints.length - 1
             if (!isLabelPoint) return null
-
-            const label = point.date.toLocaleTimeString('de-DE', {
-              hour: '2-digit',
-            })
 
             return (
               <text
@@ -378,11 +372,12 @@ export function AlarmIndexTool({ operations }: AlarmIndexToolProps) {
                 textAnchor="middle"
                 className="alarm-trend-label"
               >
-                {label}
+                {point.label}
               </text>
             )
           })}
         </svg>
+        </div>
       </div>
       <p className="count">Berechnet für {formatDateTime(selectedDateTime)}</p>
     </section>

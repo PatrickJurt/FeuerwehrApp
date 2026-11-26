@@ -12,6 +12,10 @@ DD.MM.YYYY hh:mm Uhr; Description
 
 Keyword filter (any keyword, case-insensitive) applies to both tools: a timeframe list and a distribution chart (hour/weekday/month/year).
 
+## Topic "Alarmindex"
+
+Scroll the chart horizontally to explore the selected week from Monday through Sunday. Changing the date or time, or choosing "Jetzt", returns the chart to the selected time.
+
 ## Scripts
 
 - `yarn dev` – start dev server

@@ -233,13 +233,15 @@ input {
   margin-top: 0.25rem;
   overflow: hidden;
 }
-.alarm-trend svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  background: linear-gradient(180deg, rgb(0 0 0 / 0.02), rgb(0 0 0 / 0.01));
+.alarm-trend-viewport {
+  overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: 12px;
+}
+.alarm-trend svg {
+  display: block;
+  max-width: none;
+  background: linear-gradient(180deg, rgb(0 0 0 / 0.02), rgb(0 0 0 / 0.01));
 }
 .alarm-trend-area {
   fill: rgba(214, 40, 40, 0.12);

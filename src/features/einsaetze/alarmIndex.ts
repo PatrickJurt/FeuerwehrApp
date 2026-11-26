@@ -99,11 +99,24 @@ export function computeAlarmIndexAt(
   target: Date,
   smoothingConstant = DEFAULT_SMOOTHING_CONSTANT,
 ): number {
+  return computeAlarmIndexForSlot(
+    model,
+    target.getMonth(),
+    (target.getDay() + 6) % 7,
+    target.getHours(),
+    smoothingConstant,
+  )
+}
+
+export function computeAlarmIndexForSlot(
+  model: AlarmIndexModel,
+  month: number,
+  weekday: number,
+  hour: number,
+  smoothingConstant = DEFAULT_SMOOTHING_CONSTANT,
+): number {
   if (model.totalOperations === 0 || model.globalRate <= 0) return 1
 
-  const month = target.getMonth()
-  const weekday = (target.getDay() + 6) % 7
-  const hour = target.getHours()
   const weekhour = weekday * HOURS_PER_DAY + hour
 
   const expectedMonth = model.totalOperations / MONTHS_PER_YEAR

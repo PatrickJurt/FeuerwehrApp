@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { sections } from '../../sections.ts'
-import { getTrendThresholdCrossings } from './components/AlarmIndexTool.tsx'
+import { buildTrendPoints, getTrendThresholdCrossings } from './components/AlarmIndexTool.tsx'
 import { buildAlarmIndexModel, classifyAlarmIndex, computeAlarmIndexAt } from './alarmIndex.ts'
 import { filterByKeywords, filterByRange, getRange, normalizeKeyword } from './filters.ts'
 import { parseOperations } from './parser.ts'
@@ -141,5 +141,15 @@ describe('alarmIndex', () => {
   it('orders threshold crossings by the direction of the line', () => {
     expect(getTrendThresholdCrossings(0.6, 1.9)).toEqual([0.7, 1.3])
     expect(getTrendThresholdCrossings(1.9, 0.6)).toEqual([1.3, 0.7])
+  })
+
+  it('builds every hourly point in the selected week, including a month boundary', () => {
+    const model = buildAlarmIndexModel(sparse)
+    const points = buildTrendPoints(model, new Date(2026, 0, 31, 10))
+    expect(points).toHaveLength(168)
+    expect(points[0].label).toBe('Mo 00:00')
+    expect(points[167].label).toBe('So 23:00')
+    expect(points[130].value).toBe(computeAlarmIndexAt(model, new Date(2026, 0, 31, 10)))
+    expect(points[167].value).toBe(computeAlarmIndexAt(model, new Date(2026, 1, 1, 23)))
   })
 })

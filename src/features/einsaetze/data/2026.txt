@@ -1,3 +1,11 @@
+22.11.2026	12:01 Uhr; BMA-Alarm
+16.11.2026	14:51 Uhr; Brand
+13.11.2026	19:19 Uhr; Brand
+13.11.2026	19:19 Uhr; Brand
+13.11.2026	00:12 Uhr; Brand
+07.11.2026	17:25 Uhr; Herznotfall
+04.11.2026	10:43 Uhr; Brand (Fehlalarm)
+02.11.2026	21:49 Uhr; Berufsunfall / Nichtberufsunfall
 29.10.2026	22:52 Uhr; BMA-Alarm
 15.10.2026	05:53 Uhr; BMA-Alarm
 10.10.2026	13:11 Uhr; BMA-Alarm
